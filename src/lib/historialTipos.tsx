@@ -72,6 +72,14 @@ export function fechaAISO(d: Date): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
+/** Un año después de la fecha dada (vigencia del SOAT y la tecnomecánica); un 29 de febrero pasa al 28. */
+export function unAnioDespues(desde: Date = new Date()): Date {
+  const y = desde.getFullYear() + 1;
+  const m = desde.getMonth();
+  const ultimoDia = new Date(y, m + 1, 0).getDate();
+  return new Date(y, m, Math.min(desde.getDate(), ultimoDia));
+}
+
 export function isoAFecha(iso: string): Date {
   const [y, m, d] = partes(iso);
   return new Date(y, m - 1, d);

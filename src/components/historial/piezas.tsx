@@ -51,11 +51,15 @@ export function SelectorTipo({ valor, onChange }: { valor: string; onChange: (ke
 }
 
 /** Campo de fecha que abre un selector, en vez de escribir DD/MM/AAAA a mano. */
-export function SelectorFecha({ valor, onChange, maxHoy = true }: { valor: string; onChange: (iso: string) => void; maxHoy?: boolean }) {
+export function SelectorFecha({ valor, onChange, maxHoy = true, titulo = 'Fecha del servicio', sugerida, textoVacio = 'Elegir fecha' }: {
+  valor: string; onChange: (iso: string) => void; maxHoy?: boolean; titulo?: string; sugerida?: Date; textoVacio?: string;
+}) {
   const [abierto, setAbierto] = useState(false);
-  const [temporal, setTemporal] = useState<Date>(isoAFecha(valor));
+  const inicial = () => (valor ? isoAFecha(valor) : sugerida ?? new Date());
+  const [temporal, setTemporal] = useState<Date>(inicial);
+  const texto = valor ? fechaLarga(valor) : textoVacio;
 
-  function abrir() { setTemporal(isoAFecha(valor)); setAbierto(true); }
+  function abrir() { setTemporal(inicial()); setAbierto(true); }
   function aceptar() { onChange(fechaAISO(temporal)); setAbierto(false); }
 
   return (
@@ -64,16 +68,16 @@ export function SelectorFecha({ valor, onChange, maxHoy = true }: { valor: strin
         style={({ pressed }) => [s.fecha, pressed && { opacity: 0.85 }]}
         onPress={abrir}
         accessibilityRole="button"
-        accessibilityLabel={`Fecha del servicio, ${fechaLarga(valor)}. Toca para cambiarla`}
+        accessibilityLabel={`${titulo}, ${texto}. Toca para cambiarla`}
       >
         <IconCalendar size={18} color={colors.accent} />
-        <Text style={s.fechaTexto}>{fechaLarga(valor)}</Text>
+        <Text style={s.fechaTexto}>{texto}</Text>
       </Pressable>
 
       <Modal visible={abierto} transparent animationType="fade" onRequestClose={() => setAbierto(false)}>
         <Pressable style={s.velo} onPress={() => setAbierto(false)}>
           <Pressable style={s.hoja} onPress={() => {}}>
-            <Text style={s.hojaTitulo}>Fecha del servicio</Text>
+            <Text style={s.hojaTitulo}>{titulo}</Text>
             <DateTimePicker
               value={temporal}
               mode="date"

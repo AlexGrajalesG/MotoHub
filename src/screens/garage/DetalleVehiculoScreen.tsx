@@ -23,6 +23,7 @@ import { verificarRecordatoriosKm } from '../../lib/notificaciones';
 import { IconShieldCheck } from '@tabler/icons-react-native';
 import { tokens } from '../../lib/tokens';
 import { getDocStatus, formatFechaCorta } from '../../lib/documentos';
+import { fechaAISO, unAnioDespues } from '../../lib/historialTipos';
 import { TIPO_LABEL, formatFecha } from '../../lib/historial';
 import { estilosTema } from '../../lib/estilosTema';
 
@@ -270,7 +271,7 @@ export default function DetalleVehiculoScreen({ route, navigation }: any) {
 
   function iniciarSubida(tipo: string, uri: string, mimeType: string, ext: string) {
     if (TIPOS_CON_VENCIMIENTO.has(tipo)) {
-      setFechaPicker(new Date());
+      setFechaPicker(unAnioDespues());
       setPendingUpload({ tipo, uri, mimeType, ext });
     } else {
       subirArchivo(tipo, uri, mimeType, ext, null);
@@ -281,7 +282,7 @@ export default function DetalleVehiculoScreen({ route, navigation }: any) {
     if (!pendingUpload) return;
     const { tipo, uri, mimeType, ext } = pendingUpload;
     setPendingUpload(null);
-    await subirArchivo(tipo, uri, mimeType, ext, fechaPicker.toISOString().slice(0, 10));
+    await subirArchivo(tipo, uri, mimeType, ext, fechaAISO(fechaPicker));
   }
 
   async function subirArchivo(tipo: string, uri: string, mimeType: string, ext: string, fechaVencimiento: string | null) {
@@ -512,6 +513,7 @@ export default function DetalleVehiculoScreen({ route, navigation }: any) {
             <Text style={s.fechaTitle}>Fecha de vencimiento</Text>
             <Text style={s.fechaSubtitle}>
               {DOC_TIPOS.find(d => d.key === pendingUpload?.tipo)?.label}
+              {' · te sugerimos un año desde hoy; cámbiala si la tuya es otra'}
             </Text>
             <DateTimePicker
               value={fechaPicker}

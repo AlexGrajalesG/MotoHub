@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
-import { View, Text, Pressable, ActivityIndicator, Alert, ScrollView, Linking } from 'react-native';
+import { View, Text, Pressable, ActivityIndicator, Alert, ScrollView, Linking, Modal, Platform } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { Image } from 'expo-image';
 import * as DocumentPicker from 'expo-document-picker';
 import { useFocusEffect } from '@react-navigation/native';
@@ -13,8 +14,14 @@ import { useAuth } from '../../context/AuthContext';
 import { tokens } from '../../lib/tokens';
 import CabeceraPantalla from '../../components/CabeceraPantalla';
 import { estilosTema } from '../../lib/estilosTema';
+import { fechaAISO, unAnioDespues } from '../../lib/historialTipos';
+import { formatFechaCorta } from '../../lib/documentos';
 
 const { colors, spacing, radius, fonts } = tokens;
+
+const TIPOS_CON_VENCIMIENTO = new Set(['soat', 'tecnomecanica']);
+
+type SubidaPendiente = { tipo: string; uri: string; mimeType: string; ext: string };
 
 type Documento = {
   id: string;
@@ -47,6 +54,8 @@ export default function DocumentosScreen({ route, navigation }: any) {
   const [documentos, setDocumentos] = useState<Documento[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [pendiente, setPendiente] = useState<SubidaPendiente | null>(null);
+  const [fechaPicker, setFechaPicker] = useState(new Date());
 
   useFocusEffect(useCallback(() => { fetchDocumentos(); }, []));
 
@@ -89,17 +98,34 @@ export default function DocumentosScreen({ route, navigation }: any) {
 
   async function subirImagen(tipo: string, origen: OrigenImagen) {
     const imagen = await capturarImagen(origen, { calidad: 0.8 });
-    if (imagen) await subirArchivo(tipo, imagen.uri, imagen.mimeType, imagen.ext);
+    if (imagen) iniciarSubida(tipo, imagen.uri, imagen.mimeType, imagen.ext);
+  }
+
+  // SOAT y tecnomecánica piden la fecha de vencimiento antes de subir.
+  function iniciarSubida(tipo: string, uri: string, mimeType: string, ext: string) {
+    if (TIPOS_CON_VENCIMIENTO.has(tipo)) {
+      setFechaPicker(unAnioDespues());
+      setPendiente({ tipo, uri, mimeType, ext });
+    } else {
+      subirArchivo(tipo, uri, mimeType, ext, null);
+    }
+  }
+
+  async function confirmarFecha() {
+    if (!pendiente) return;
+    const { tipo, uri, mimeType, ext } = pendiente;
+    setPendiente(null);
+    await subirArchivo(tipo, uri, mimeType, ext, fechaAISO(fechaPicker));
   }
 
   async function subirPDF(tipo: string) {
     const result = await DocumentPicker.getDocumentAsync({ type: 'application/pdf' });
     if (result.canceled) return;
     const asset = result.assets[0];
-    await subirArchivo(tipo, asset.uri, 'application/pdf', 'pdf');
+    iniciarSubida(tipo, asset.uri, 'application/pdf', 'pdf');
   }
 
-  async function subirArchivo(tipo: string, uri: string, mimeType: string, ext: string) {
+  async function subirArchivo(tipo: string, uri: string, mimeType: string, ext: string, fechaVencimiento: string | null) {
     setUploading(tipo);
     try {
       const path = `${session?.user.id}/${vehiculo.id}/${tipo}_${Date.now()}.${ext}`;
@@ -110,9 +136,11 @@ export default function DocumentosScreen({ route, navigation }: any) {
       const { error: uploadError } = await supabase.storage.from('documentos').upload(path, arrayBuffer, { contentType: mimeType });
       if (uploadError) throw uploadError;
 
-      await supabase.from('documentos').insert({
+      const { error: insertError } = await supabase.from('documentos').insert({
         vehiculo_id: vehiculo.id, tipo, nombre: `${tipo}_${Date.now()}`, archivo_url: path,
+        fecha_vencimiento: fechaVencimiento,
       });
+      if (insertError) throw insertError;
 
       await fetchDocumentos();
     } catch (e: any) {
@@ -196,7 +224,11 @@ export default function DocumentosScreen({ route, navigation }: any) {
                       )}
                       <View style={s.docMeta}>
                         <Text style={s.docNombre}>{esPDF ? 'Ver PDF' : 'Ver imagen'}</Text>
-                        <Text style={s.docFecha}>{doc.created_at ? new Date(doc.created_at).toLocaleDateString('es-CO') : ''}</Text>
+                        <Text style={s.docFecha}>
+                          {doc.fecha_vencimiento
+                            ? `Vence: ${formatFechaCorta(doc.fecha_vencimiento)}`
+                            : doc.created_at ? new Date(doc.created_at).toLocaleDateString('es-CO') : ''}
+                        </Text>
                       </View>
                       <Pressable
                         style={s.eliminarBtn}
@@ -215,6 +247,33 @@ export default function DocumentosScreen({ route, navigation }: any) {
           );
         })}
       </ScrollView>
+
+      <Modal visible={!!pendiente} transparent animationType="fade" onRequestClose={() => setPendiente(null)}>
+        <View style={s.modalBg}>
+          <View style={s.fechaCard}>
+            <Text style={s.fechaTitulo}>Fecha de vencimiento</Text>
+            <Text style={s.fechaSubtitulo}>
+              {TIPOS.find((t) => t.key === pendiente?.tipo)?.label}
+              {' · te sugerimos un año desde hoy; cámbiala si la tuya es otra'}
+            </Text>
+            <DateTimePicker
+              value={fechaPicker}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              themeVariant="dark"
+              onChange={(_, date) => date && setFechaPicker(date)}
+            />
+            <View style={s.fechaBtns}>
+              <Pressable style={s.fechaBtnSec} onPress={() => setPendiente(null)} accessibilityRole="button">
+                <Text style={s.fechaBtnSecTexto}>Cancelar</Text>
+              </Pressable>
+              <Pressable style={s.fechaBtnPri} onPress={confirmarFecha} accessibilityRole="button">
+                <Text style={s.fechaBtnPriTexto}>Guardar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -248,4 +307,14 @@ const s = estilosTema(() => ({
   docNombre: { fontFamily: fonts.body, fontSize: 14, color: colors.textPrimary },
   docFecha: { fontFamily: fonts.body, fontSize: 12, color: colors.textTertiary, marginTop: 2 },
   eliminarBtn: { padding: spacing.xs },
+
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
+  fechaCard: { width: '100%', backgroundColor: colors.bgCard, borderRadius: radius.lg, padding: spacing.xl, alignItems: 'center' },
+  fechaTitulo: { fontFamily: fonts.heading, fontSize: 17, color: colors.textPrimary },
+  fechaSubtitulo: { fontFamily: fonts.body, fontSize: 13, color: colors.textSecondary, marginBottom: spacing.md },
+  fechaBtns: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md, alignSelf: 'stretch' },
+  fechaBtnSec: { flex: 1, minHeight: 44, borderRadius: radius.md, backgroundColor: colors.bgSurface, justifyContent: 'center', alignItems: 'center' },
+  fechaBtnSecTexto: { fontFamily: fonts.bold, fontSize: 14, color: colors.textPrimary },
+  fechaBtnPri: { flex: 1, minHeight: 44, borderRadius: radius.md, backgroundColor: colors.accent, justifyContent: 'center', alignItems: 'center' },
+  fechaBtnPriTexto: { fontFamily: fonts.bold, fontSize: 14, color: colors.onAccent },
 }));

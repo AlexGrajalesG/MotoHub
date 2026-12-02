@@ -8,22 +8,15 @@ import { TIPOS_INFO } from './RecordatoriosScreen';
 import CabeceraPantalla from '../../components/CabeceraPantalla';
 import { Campo, Entrada } from '../../components/FormField';
 import { estilosTema } from '../../lib/estilosTema';
+import { SelectorFecha } from '../../components/historial/piezas';
+import { fechaLarga, unAnioDespues } from '../../lib/historialTipos';
 
 const { colors, spacing, radius, fonts } = tokens;
 
 const KM_AVISO_OPCIONES = [500, 1000, 2000, 3000];
 
-function parseFecha(input: string): string | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-  const parts = trimmed.split('/');
-  if (parts.length === 3) {
-    const [d, m, y] = parts;
-    const iso = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-    if (!isNaN(new Date(iso).getTime())) return iso;
-  }
-  return null;
-}
+// Documentos que duran un año: el selector abre un año después de hoy.
+const TIPOS_DE_UN_ANIO = new Set(['soat', 'revision_tecnica']);
 
 export default function CrearRecordatorioScreen({ route, navigation }: any) {
   const { vehiculo } = route.params;
@@ -35,7 +28,7 @@ export default function CrearRecordatorioScreen({ route, navigation }: any) {
   const [loading, setLoading] = useState(false);
 
   async function handleGuardar() {
-    const fechaISO = parseFecha(fecha);
+    const fechaISO = fecha || null;
     const km = kmLimite ? parseInt(kmLimite) : null;
     const aviso = kmAviso ? parseInt(kmAviso) : 1000;
 
@@ -45,10 +38,6 @@ export default function CrearRecordatorioScreen({ route, navigation }: any) {
     }
     if (tipo === 'personalizado' && !descripcion.trim()) {
       Alert.alert('Falta la descripción', 'Escribe una descripción para el recordatorio personalizado');
-      return;
-    }
-    if (fecha && !fechaISO) {
-      Alert.alert('Fecha inválida', 'Usa el formato DD/MM/AAAA');
       return;
     }
 
@@ -72,7 +61,7 @@ export default function CrearRecordatorioScreen({ route, navigation }: any) {
       await programarNotificacionFecha(
         `rec-${vehiculo.id}-${tipo}-${fechaISO}`,
         `${label} — ${nombre}`,
-        `Vence hoy: ${fecha}`,
+        `Vence hoy: ${fechaLarga(fechaISO)}`,
         fechaNotif,
       );
     }
@@ -123,11 +112,13 @@ export default function CrearRecordatorioScreen({ route, navigation }: any) {
         </View>
 
         <Campo label="Fecha límite">
-          <Entrada
-            value={fecha}
-            onChangeText={setFecha}
-            placeholder="31/12/2026"
-            keyboardType="numbers-and-punctuation"
+          <SelectorFecha
+            valor={fecha}
+            onChange={setFecha}
+            maxHoy={false}
+            titulo="Fecha límite"
+            sugerida={TIPOS_DE_UN_ANIO.has(tipo) ? unAnioDespues() : undefined}
+            textoVacio={TIPOS_DE_UN_ANIO.has(tipo) ? 'Elegir fecha (te sugerimos un año desde hoy)' : 'Elegir fecha'}
           />
         </Campo>
 

@@ -43,6 +43,7 @@ import GarageScreen           from '../screens/garage/GarageScreen';
 import AgregarVehiculoScreen  from '../screens/garage/AgregarVehiculoScreen';
 import DetalleVehiculoScreen  from '../screens/garage/DetalleVehiculoScreen';
 import DocumentosScreen       from '../screens/garage/DocumentosScreen';
+import { fechaAISO } from '../lib/historialTipos';
 import EditarVehiculoScreen   from '../screens/garage/EditarVehiculoScreen';
 import FichaSeguridadScreen   from '../screens/garage/FichaSeguridadScreen';
 import RecordatoriosScreen    from '../screens/garage/RecordatoriosScreen';
@@ -290,7 +291,7 @@ function AppTabs({ modo }: { modo: 'cliente' | 'taller' | 'mecanico' }) {
   }, [session?.user.id, modo]);
 
   async function fetchBadge() {
-    const hoy = new Date().toISOString().split('T')[0];
+    const hoy = fechaAISO(new Date());
     const { data: vehiculos } = await supabase
       .from('vehiculos')
       .select('id')
